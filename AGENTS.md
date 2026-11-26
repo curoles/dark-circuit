@@ -535,7 +535,10 @@ document intent and stop the simulation in the cycle a rule breaks.
 - RISC-V encodings and CSR addresses: `tools/riscv_opcodes.sh` regenerates
   `rtl/lib/riscv/riscv_instr_pkg.sv` and `riscv_csr_pkg.sv`.
 - Generated files start with "THIS FILE IS GENERATED, DO NOT EDIT MANUALLY!":
-  change their source instead, they are committed.
+  change their source instead, they are committed. They read as code written by hand: a
+  template emits each number once, as a named constant, and the logic in terms of the
+  names, never numbers rendered into a compare (Mig6PmaPkg's `in_region(addr, SHARED_BASE,
+  SHARED_ADDR_WIDTH)`, the CSR package's `case` by `*_ADDR`).
 
 ## Knowledge base
 

@@ -42,24 +42,33 @@ package Mig6PmaPkg;
 {% endfor %}
     /* verilator lint_on UNUSEDPARAM */
 
-    // The attributes of the region that holds addr, all 0 (hit 0) when none does. A region
-    // decodes by its top address bits: the bits inside the smallest region are not read.
-    /* verilator lint_off UNUSEDSIGNAL */
+    // addr is in the region of base and addr_width: its bits above the region's are the
+    // base's (a base is a multiple of its region's size). Constants fold: a compare of the
+    // top bits.
+    function automatic logic in_region(logic [31:0] addr, logic [31:0] base, int addr_width);
+        return (addr >> addr_width) == (base >> addr_width);
+    endfunction
+
+    // The offset of addr in a region of addr_width: its low bits.
+    function automatic logic [31:0] offset_in(logic [31:0] addr, int addr_width);
+        return addr & ((32'd1 << addr_width) - 32'd1);
+    endfunction
+
+    // The attributes of the region that holds addr, all 0 (hit 0) when none does.
     function automatic pma_t pma_of(logic [31:0] addr);
 {% for r in regions %}
-        if (addr[31:{{ r.addr_width }}] == {{ r.top | sv_hex(32 - r.addr_width) }})
+        if (in_region(addr, {{ r.NAME }}_BASE, {{ r.NAME }}_ADDR_WIDTH))
             return {{ r.NAME }}_PMA;
 {% endfor %}
         return '0;
     endfunction
-    /* verilator lint_on UNUSEDSIGNAL */
 
     // The address an access has beyond the PE (its network interface, the memory): in an
     // alias, the same offset in the region it aliases; any other address as it is.
     function automatic logic [31:0] phys_of(logic [31:0] addr);
 {% for r in regions if r.alias %}
-        if (addr[31:{{ r.addr_width }}] == {{ r.top | sv_hex(32 - r.addr_width) }})   // {{ r.name }}
-            return {{ '{' }}{{ r.alias.top | sv_hex(32 - r.addr_width) }}, addr[{{ r.addr_width - 1 }}:0]{{ '}' }};   // {{ r.alias.name }}
+        if (in_region(addr, {{ r.NAME }}_BASE, {{ r.NAME }}_ADDR_WIDTH))   // alias of {{ r.alias.name }}
+            return {{ r.alias.NAME }}_BASE | offset_in(addr, {{ r.NAME }}_ADDR_WIDTH);
 {% endfor %}
         return addr;
     endfunction

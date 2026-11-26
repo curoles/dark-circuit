@@ -72,29 +72,38 @@ package Mig6PmaPkg;
         pma_t'({1'b1, 1'b1, 1'b0, 1'b1, 1'b1, TARGET_NET});
     /* verilator lint_on UNUSEDPARAM */
 
-    // The attributes of the region that holds addr, all 0 (hit 0) when none does. A region
-    // decodes by its top address bits: the bits inside the smallest region are not read.
-    /* verilator lint_off UNUSEDSIGNAL */
+    // addr is in the region of base and addr_width: its bits above the region's are the
+    // base's (a base is a multiple of its region's size). Constants fold: a compare of the
+    // top bits.
+    function automatic logic in_region(logic [31:0] addr, logic [31:0] base, int addr_width);
+        return (addr >> addr_width) == (base >> addr_width);
+    endfunction
+
+    // The offset of addr in a region of addr_width: its low bits.
+    function automatic logic [31:0] offset_in(logic [31:0] addr, int addr_width);
+        return addr & ((32'd1 << addr_width) - 32'd1);
+    endfunction
+
+    // The attributes of the region that holds addr, all 0 (hit 0) when none does.
     function automatic pma_t pma_of(logic [31:0] addr);
-        if (addr[31:16] == 16'h0000)
+        if (in_region(addr, LOCAL_BASE, LOCAL_ADDR_WIDTH))
             return LOCAL_PMA;
-        if (addr[31:22] == 10'h030)
+        if (in_region(addr, PLIC_BASE, PLIC_ADDR_WIDTH))
             return PLIC_PMA;
-        if (addr[31:12] == 20'h0_c420)
+        if (in_region(addr, DMA_BASE, DMA_ADDR_WIDTH))
             return DMA_PMA;
-        if (addr[31:20] == 12'h800)
+        if (in_region(addr, SHARED_BASE, SHARED_ADDR_WIDTH))
             return SHARED_PMA;
-        if (addr[31:20] == 12'h900)
+        if (in_region(addr, SHARED_CACHED_BASE, SHARED_CACHED_ADDR_WIDTH))
             return SHARED_CACHED_PMA;
         return '0;
     endfunction
-    /* verilator lint_on UNUSEDSIGNAL */
 
     // The address an access has beyond the PE (its network interface, the memory): in an
     // alias, the same offset in the region it aliases; any other address as it is.
     function automatic logic [31:0] phys_of(logic [31:0] addr);
-        if (addr[31:20] == 12'h900)   // shared_cached
-            return {12'h800, addr[19:0]};   // shared
+        if (in_region(addr, SHARED_CACHED_BASE, SHARED_CACHED_ADDR_WIDTH))   // alias of shared
+            return SHARED_BASE | offset_in(addr, SHARED_CACHED_ADDR_WIDTH);
         return addr;
     endfunction
 
