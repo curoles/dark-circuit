@@ -233,10 +233,9 @@ simulated RAM and the local memories are the fast level, so there is nothing for
 Data that many reads use and few writes change (written in one phase, read over and over in
 the next) is worth a fast copy. Two ways, both meant to be used, each where it fits:
 
-- **Copy it into local memory:** read the shared data once (memcpy now, the PE's DMA later)
-  into the local memory, which is private and cached as always; no coherence question at
-  all. PULP's and Snitch's way (a DMA into a local scratchpad), and the plan of the DMA
-  chunk.
+- **Copy it into local memory:** read the shared data once (the PE's DMA, or a copy loop)
+  into the local memory, the PE's private scratchpad; no coherence question at all. PULP's
+  and Snitch's way (a DMA into a local scratchpad).
 - **A cached alias of the shared memory:** the same memory as a second region of the map,
   `cacheable: yes` (as MIPS's kseg0 beside kseg1). Mig6's D-cache writes through and does
   not allocate on stores, so no dirty line can overwrite another PE's words; only stale
@@ -257,6 +256,34 @@ to the memory and drops its copy of the line). A line fill is one read burst
 sw/riscv/drivers/cbo.h's (cbo_inval_range, MIG6_CBO_BLOCK_SIZE); test/design/mig6
 cached_alias runs them on four PEs. Should shared data ever stay cached without such rules,
 coherence comes back as a choice: a directory protocol (MSI/MESI).
+
+Which way, when. What decides is reuse, against the two sizes: a PE's D-cache holds 1 KiB, its
+local memory 64 KiB. The D-cache serves one miss at a time and the core waits on each (about
+10 cycles a line of 8 bytes); the DMA keeps up to 8 bursts in flight and can overlap compute
+(double buffering, not done yet). Measured on the int8 layer (kb
+test/design/mig6/fc_layer_cached): the weights by DMA 3.12 times one PE, through the alias
+2.82.
+
+- **Bulk data a phase reads whole: the DMA into local memory.** A fully connected layer's
+  weights at batch 1 are used once each per input: streaming, where a cache only adds misses
+  and invalidations. Weights reused across inputs also go by DMA: copied once into 64 KiB
+  they stay, where 1 KiB of cache would evict them. Data larger than the D-cache and reused
+  is tiled into local memory by the DMA, never read through the alias (it thrashes).
+- **Data read by computed addresses: the cached alias.** A DMA must know its addresses
+  before it starts; the cache fetches only the lines a program touches: an embedding's row
+  chosen by a token, a lookup table (exp or activation tables, quantization tables), sparse
+  indices, hash tables, trees, graphs.
+- **Small data every PE reads again and again: the cached alias.** The layer's input vector
+  (each PE reads all of it, again for every one of its rows), biases, scales, parameters; a
+  convolution's small filters, reused at every pixel, fit too.
+- **A read where a copy is a burden: the cached alias.** Code that takes pointers (a library,
+  generic C++), a few words read once: one miss instead of many uncached round trips, no DMA
+  to set up.
+- **Never through the alias:** writes (the D-cache writes through and does not allocate: the
+  alias makes no store faster), flags, counters and barriers (through shared or by AMOs).
+
+A matrix engine (the AME plan) splits the same way: its operand tiles stream by DMA or by the
+engine's own loads, the scalar side's tables and parameters come through the cache.
 
 ## The memory map, for now
 
