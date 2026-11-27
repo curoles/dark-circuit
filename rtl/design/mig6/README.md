@@ -253,8 +253,10 @@ lines); beyond the PE's network interface the access has shared's address (Mig6P
 see one address per byte: an LR through one window and a store through the other meet at
 the exclusive monitor, and AMOs and LR/SC are allowed through either (the cache sends them
 to the memory and drops its copy of the line). A line fill is one read burst
-(ReqDataWidthDown in front of the network interface). Should shared data ever stay cached
-without such rules, coherence comes back as a choice: a directory protocol (MSI/MESI).
+(ReqDataWidthDown in front of the network interface). The rules for programs are
+sw/riscv/drivers/cbo.h's (cbo_inval_range, MIG6_CBO_BLOCK_SIZE); test/design/mig6
+cached_alias runs them on four PEs. Should shared data ever stay cached without such rules,
+coherence comes back as a choice: a directory protocol (MSI/MESI).
 
 ## The memory map, for now
 

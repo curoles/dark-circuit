@@ -1,0 +1,57 @@
+type: decision
+title: The cached alias of Mig6's shared memory, its address translated to shared's at the PE
+date: 2026-11-26
+question: >
+  To let the D-cache keep copies of shared data (data written in one phase and read in the
+  next, as a layer's weights) without coherence, Mig6 adds a second window onto the shared
+  RAM, cacheable (README, "Ways to cache shared data"; the user's plan (c), 2026-11-25:
+  software-managed). The RAM decodes only its low bits, so both windows reach the same
+  bytes; but the shared memory's exclusive monitor compares the high address bits too: an
+  lr.w through one window and another PE's store through the other would not meet, and the
+  sc.w would succeed on a changed word. Where does the alias's address become one address?
+decision: >
+  At the PE, before the network (user's choice (a), 2026-11-26), as MIPS's kseg0 and kseg1 are
+  two windows onto one physical address: the PMA row shared_cached (0x90000000, 1 MiB,
+  alias_of: shared, cacheable, atomics and reservable) in cfg/mig6_pma.yaml; tools/pma_gen.py
+  accepts alias_of (an existing region, no alias itself, the same size and target) and
+  generates Mig6PmaPkg::phys_of (in the alias: the aliased region's base, the same offset);
+  Mig6Pe applies it once, to the network interface's address, after the ReqMux of the
+  core's and the DMA's requests, so the core's loads, stores, AMOs, LR/SC and CBOs and the
+  DMA's transfers through either window leave with shared's address. Inside the PE the
+  window's address stays (pma_of: cacheable, the D-cache's tags). AMOs and LR/SC are
+  allowed through the alias: the cache sends them to the memory and drops its copy of the
+  line. Software keeps the copies right (sw/riscv/drivers/cbo.h): cbo_inval_range after the
+  barrier that ends the writing, flags and counters through shared or by AMOs, one window per
+  word within a phase. A line fill is one read burst (ReqDataWidthDown, kb
+  rtl/lib/block/req_data_width_down/design).
+why: >
+  One address per byte beyond the PE: the network, the exclusive monitor, AtomicUnit and the
+  RAM stay as they are, and so would a later directory for coherence (it keys lines by
+  address). The translation is one compare and one mux on the top address bits, generated
+  from the memory map, so a change of base or size is a YAML edit and make config.
+rejected:
+  - choice: (b) The memory side compares offsets only (the monitor, AtomicUnit mask the high bits)
+    why_not: Every memory-side block that compares addresses, now and later (a directory, a
+      second memory), must remember to mask; the network carries two names for a byte.
+  - choice: (c) No translation, rules only (the alias without atomics and LR/SC)
+    why_not: A plain store through the alias and an LR through shared still miss each other;
+      the rule "never mix windows" would have to cover plain stores, with nothing to catch a
+      mistake.
+relies_on:
+  - rtl/lib/block/req_data_width_down/design
+  - rtl/design/mig6/far_lr_sc
+evidence: >
+  2026-11-26, test/design/mig6 cached_alias on four PEs: words hart 0 wrote through shared
+  are read right through shared_cached (32 words, 16 lines: first pass 275 to 402 cycles by
+  the PE's distance from the memory, second pass 177 on every PE, a loop that copies the
+  words into the local memory); after new words, all 32 words stale (the lines cached)
+  until cbo_inval_range, then the new ones; an lr.w and an sc.w alone store through either
+  window; after a store through the other window the sc.w fails, both ways. With phys_of
+  taken out of Mig6Pe (scratch only) both cross-window SCs succeed and the test fails.
+  Before the test (A1b): Mig6's 20 tests and dma_check, fc_layer_dma to the cycle, with the
+  alias in the map; pma_gen refuses an alias of no region, of another size, of an alias.
+code:
+  - rtl/design/mig6/mig6_pe.sv#phys_of
+  - rtl/design/mig6/cfg/mig6_pma.yaml#shared_cached
+  - tools/pma_gen.py#alias_of
+  - test/design/mig6/cached_alias.cpp#cbo_inval_range

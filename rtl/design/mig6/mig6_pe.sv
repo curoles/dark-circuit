@@ -512,6 +512,7 @@ module Mig6Pe import Mig6Pkg::*; #(
     // The network interface: an alias's address (shared_cached) leaves as the region's it
     // aliases (Mig6PmaPkg::phys_of), so the network and the shared memory see one address
     // per byte, the core's requests and the DMA's alike.
+    // @kb: rtl/design/mig6/cached_alias
     Mig6PeNetIf #(.MY_PE_GRID_X(MY_PE_GRID_X), .MY_PE_GRID_Y(MY_PE_GRID_Y),
                   .BUF_DEPTH(NOC_BUF_DEPTH)) u_net_if(
         .clk, .rst_n,

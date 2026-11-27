@@ -150,3 +150,13 @@ mig6_program_test(irq_check SOURCES irq_check.cpp)
 # store to it; it succeeds alone and after a DMA write to another line.
 # @kb: rtl/design/mig6/local_lr_sc
 mig6_program_test(lrsc_local SOURCES lrsc_local.cpp)
+
+# The cached alias of the shared memory (shared_cached, alias_of shared; README, "Ways to
+# cache shared data"): words hart 0 wrote through shared are read through shared_cached by
+# every hart, a second pass from the D-cache; after new words, stale copies until
+# cbo_inval_range, then the new ones; an SC fails after a store through the other window
+# (one address at the exclusive monitor). Only when the compiler knows Zicbom.
+# @kb: rtl/design/mig6/cached_alias
+if(DARK_CIRCUIT_RISCV_ZICBOM)
+    mig6_program_test(cached_alias SOURCES cached_alias.cpp ARCH rv32ima_zicbom)
+endif()
