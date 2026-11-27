@@ -1,0 +1,30 @@
+type: measurement
+title: Mig6's layer read through the cached alias, 2.82 times one PE against the DMA's 3.12
+date: 2026-11-26
+what: >
+  The third way to bring the layer's data to the PEs (README plan 8c), beside fc_layer's data
+  made in place (3.63 times one PE) and fc_layer_dma's DMA (kb test/design/mig6/fc_layer_dma):
+  each PE's kernel reads its part (the input, its 4 rows of weights, its 4 biases: 336 bytes,
+  42 lines of the D-cache's 128) straight from the shared memory through shared_cached (kb
+  rtl/design/mig6/cached_alias), after cbo_inval_range of that part (hart 0 writes new data
+  every round, through shared). fc_layer_dma's data, split, layout, barriers and checks; the
+  kernel unchanged (operand pointers into the alias).
+result: >
+  2026-11-26, Verilator, rv32ima_zicbom, Mig6 as configured (bursts of 8, buffers of 8,
+  routers of 1 clock): all 16 outputs equal in all three rounds. Round 1: four PEs 3 268
+  cycles, 2.82 times one PE (9 234), against fc_layer_dma's 2 956, 3.12. A PE's
+  cbo_inval_range of its 42 lines 153 to 164 cycles (each CBO also goes to the shared memory,
+  which drops it); its compute with the misses 2 686 (hart 3, one router from the memory) to
+  3 042 (hart 0, three), against 2 449 to 2 463 on local data: about 400 cycles of misses,
+  as much as the DMA's whole fetch (320 to 451), because the D-cache serves one miss at a
+  time and the core waits on each (42 lines, about 10 cycles a line), where the DMA keeps up
+  to 8 bursts of 8 words in flight and the core waits once. The whole run 90 553 cycles.
+  So: the DMA for bulk data that a phase reads whole (weights); the alias where copying is a
+  burden (data read sparsely or by pointer, a program not worth a DMA setup), at about 10 %
+  here. Levers if a case needs them: several refills in flight or a next-line prefetch in
+  the D-cache (the misses), CBOs dropped at the PE when no cache is below (part of the
+  invalidation); the user chose to record and stop here (2026-11-26).
+how: >
+  test/design/mig6 fc_layer_cached (make the test design_mig6_fc_layer_cached), its printed
+  inval and compute cycles per hart and hart 0's four-PE cycles, beside fc_layer_dma's run on
+  the same build.

@@ -160,3 +160,14 @@ mig6_program_test(lrsc_local SOURCES lrsc_local.cpp)
 if(DARK_CIRCUIT_RISCV_ZICBOM)
     mig6_program_test(cached_alias SOURCES cached_alias.cpp ARCH rv32ima_zicbom)
 endif()
+
+# The int8 layer of fc_layer_dma with each PE's kernel reading its part straight through the
+# cached alias (cbo_inval_range after the barrier, then the D-cache's misses as line bursts):
+# the third way to bring the weights; outputs compared with hart 0's reference.
+# @kb: test/design/mig6/fc_layer_cached
+if(DARK_CIRCUIT_RISCV_ZICBOM)
+    mig6_program_test(fc_layer_cached
+                      SOURCES fc_layer_cached.cpp ${SW}/kernels/int8_fc/int8_kernel_ref.c
+                              ${SW}/kernels/int8_fc/int8_kernel_ref_rows.c
+                      ARCH rv32ima_zicbom FLAGS -I${SW}/kernels/int8_fc ARGS +max_cycles=400000)
+endif()

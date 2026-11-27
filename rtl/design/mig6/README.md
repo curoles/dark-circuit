@@ -425,7 +425,11 @@ Every hart ends its program with a semihosting exit; each PE's debugger in the t
       PEs 376 to 344, fc_layer_dma 3 016 to 2 956 cycles, 3.12 times one PE). The router
       track ends here; lookahead routing is the lever if a network needs more VCs.
    c. The cached alias of the shared memory (a region, the D-cache's first use): the weights
-      by loads through the D-cache, a third way to compare.
+      by loads through the D-cache, a third way to compare (done 2026-11-26: the region
+      shared_cached, line fills as bursts, kb rtl/design/mig6/cached_alias; fc_layer_cached
+      2.82 times one PE against the DMA's 3.12: the D-cache serves one miss at a time, about
+      as many cycles as the DMA's whole fetch; kb test/design/mig6/fc_layer_cached). The DMA
+      stays the way for bulk data, the alias where a copy is a burden.
 9. Then the engine in a PE (a small int8 matrix unit, the systolic sketch in rtl/lib/ai),
    number formats (OCP MX, FP8), softmax and normalization.
 
