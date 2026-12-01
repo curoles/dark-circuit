@@ -1,0 +1,55 @@
+type: decision
+title: Mig6's AME profile, its engine and the protocol between the core and the engine
+date: 2026-11-30
+question: >
+  What of RISC-V's draft Attached Matrix Extension does Mig6 implement, with what engine in
+  a PE, how do the core and the engine talk, and how is it measured, decided before any RTL?
+decision: >
+  rtl/design/mig6/ame_profile.md, agreed one decision at a time (2026-11-26 to 2026-11-30):
+  the snapshot riscv-attached-matrix-extension main 8d27acd (2026-08-16); N = 4, 16 M
+  registers, 1 accumulator, int8 x int8 -> int32; a minimal subset (acquire, release, the
+  datatype instructions, mls.rm, mss.rm, mzero, mmulacc, mmov.m.a; bias and requantization
+  on the core); one engine per core, local memory only, its ReqMux input below the core and
+  the I-cache and above the DMA, in order first; the core decodes and forwards (a CV-X-IF
+  subset without accept/reject), fire and forget, context through the command stream, one
+  counter (sent - retired) giving the interlock (the core's own local-memory accesses wait
+  while it is not 0) and the full barrier (FENCE, reads of engine state), precise faults by
+  the core's address checks, values for rd answered by the core or after the barrier; a
+  second fixed benchmark, the layer at batch 4, weights packed as tiles, inputs k-major.
+why: >
+  AME needs no vector extension (Mig has none) and its model (tiles, accumulators, typed
+  registers, an owned backend) fits a small engine. N = 4 matches a PE's 4 rows of the layer
+  at about a router's estimated area. The protocol is fixed independently of the engine's
+  insides (the user's condition), and keeps AME's in-line ordering and precise faults without
+  fences in programs. The batched layer because at batch 1 an N x N engine uses 1/N of its
+  multipliers.
+rejected:
+  - choice: Follow the draft as it moves, or AME only as a guide (own opcodes)
+    why_not: Encodings and semantics shift under the work; a frozen snapshot keeps a dated base.
+  - choice: N = 8, or N = 2
+    why_not: N = 8 exceeds Mig6Core's logic and idles half of each tile at 4 rows a PE; N = 2
+      leaves little to measure.
+  - choice: Requantization in the engine (AME element-wise operations) in the first profile
+    why_not: Not shown to match TFLite's rounding bit for bit; the engine's core first.
+  - choice: The engine inside the core's pipeline, or a Gemmini-style decoupled engine first
+    why_not: Tied to the core's timing and port; decoupling buys little at N = 4 with tiles
+      in local memory and costs the most verification; it can come later behind the same
+      protocol.
+  - choice: One engine shared by the four PEs
+    why_not: It would sit outside the PEs with tiles over the network, a quarter of an
+      engine's time per PE; one per core is more practical (user).
+  - choice: Fences required in programs, faults reported later by the engine
+    why_not: Weaker than the draft (in-line ordering, precise faults); AME code would read
+      stale data; the interlock and the core's address checks cost a counter and a check.
+  - choice: The context (datatypes, CSRs) as memory-mapped registers
+    why_not: Stores take another path than the command stream and could overtake queued
+      commands; AME has msettyp and asettyp for it.
+  - choice: The core keeps copies of the datatypes for instant reads
+    why_not: Programs know the types they set; a second copy to keep identical for rare reads.
+relies_on:
+  - rtl/design/mig6/cached_alias
+evidence: >
+  Not built yet: the profile is the plan. The estimates (a 4x4 int8 MAC array about 55 000
+  um2, the engine about 120 000 to 140 000 um2 in sky130) are checked by the first chunk.
+code:
+  - rtl/design/mig6/ame_profile.md
